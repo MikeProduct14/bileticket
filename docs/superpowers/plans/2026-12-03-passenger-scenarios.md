@@ -32,6 +32,6 @@
 - [x] Build src/experience.js and src/assets/experience.css for the protected order and scenario screens. Validate per-ticket actions and linked request histories.
 - [x] Connect existing checkout payment to the same persisted order, remove the 190 ruble fee line, expose scenario entry and static routes. Preserve inputs during checkout recovery.
 - [x] Verify the supplied end-to-end passages on narrow and wide screens, refresh and repeat key actions. Record outcomes in CJM.md and design-qa.md.
-- [ ] Publish v0.6.0 with existing GitHub Pages archives after verification.
+- [x] Publish v0.6.0 with existing GitHub Pages archives after verification.
 
-Verification on 2026-12-04 passed 49 Node checks and 34 Chromium scenario variants. FE-14 follows the conditional scope in the specification. Publication is the remaining release step.
+Verification on 2026-12-04 passed 49 Node checks and 34 Chromium scenario variants. FE-14 follows the conditional scope in the specification. Publication succeeded in GitHub Actions run 47285826204. Current and archived v0.6.0 pages and their modules match the verified build.
