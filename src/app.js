@@ -47,7 +47,7 @@ const route = routesByPath[location.pathname] ||
 const resultsHost = $('#search-results');
 if (resultsHost && route) {
   resultsHost.innerHTML = resultsContent(route, chosenDate);
-  document.title = 'Автобусы ' + titleFor(route) + ' — Туда‑сюда';
+  document.title = 'Автобусы ' + titleFor(route) + ' — Приветбилет';
 }
 const routeView = $('#route-view');
 const checkoutView = $('#checkout');

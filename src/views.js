@@ -34,7 +34,7 @@ export const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="curren
 export const titleFor = route => cities[route.from].name + ' — ' + cities[route.to].name;
 export const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
-const brand = '<a class="brand" href="/" aria-label="Туда-сюда, главная"><span class="brand-mark">' + icon('route') + '</span><span>туда<span class="brand-dot">·</span>сюда</span></a>';
+const brand = '<a class="brand" href="/" aria-label="Приветбилет, главная"><img class="brand-logo" src="/assets/privetbilet-logo.png" alt="приветбилет" width="2172" height="724"></a>';
 const links = '<a href="/avtobusy/">Направления</a><a href="/zakaz/">Найти заказ</a><a href="/vozvrat/">Вернуть билет</a><a href="/pomosh/posadka/">Помощь</a><a href="/perevozchikam/">Для перевозчиков</a>';
 export const header = '<header class="site-header"><div class="wrap header-inner">' + brand + '<nav class="desktop-nav" aria-label="Основная навигация">' + links + '</nav><button type="button" class="icon-button menu-toggle" data-menu aria-label="Открыть меню" aria-haspopup="dialog">' + icon('menu') + '</button></div></header>';
 const footer = '<footer class="site-footer"><div class="wrap footer-inner"><div>' + brand + '<p>Расписание из документов носит справочный характер. Оформление билетов демонстрационное.</p></div><nav aria-label="Ссылки в подвале">' + links + '</nav></div></footer>';
@@ -49,7 +49,7 @@ export function page({ title, description, body, path = '/', pageType, route }) 
   <meta name="robots" content="noindex, nofollow">
   <meta name="description" content="${escapeHTML(description)}">
   <link rel="canonical" href="${path}">
-  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/privetbilet-icon.png" type="image/png">
   <link rel="stylesheet" href="/assets/styles.css">
   ${pageType === 'route' ? '<link rel="stylesheet" href="/assets/results.css">' : ''}
   ${pageType === 'carriers' ? '<link rel="stylesheet" href="/assets/carriers.css">' : ''}
@@ -100,7 +100,7 @@ const benefits = [
 ];
 
 export function home() {
-  return page({ title: 'Билеты на междугородние автобусы — Туда‑сюда', description: 'Поиск междугородних автобусных рейсов по направлению и дате.', pageType: 'home', body: `
+  return page({ title: 'Билеты на междугородние автобусы — Приветбилет', description: 'Поиск междугородних автобусных рейсов по направлению и дате.', pageType: 'home', body: `
     <div class="wrap">
       <section class="hero" aria-labelledby="home-heading">
         <div class="hero-copy">
@@ -252,7 +252,7 @@ export function dateStrip(route, date, scenario) {
 
 export function resultsView(route, date = today()) {
   return page({
-    title: 'Автобус ' + titleFor(route) + ': расписание, цены и билеты',
+    title: 'Автобус ' + titleFor(route) + ': расписание, цены и билеты — Приветбилет',
     description: 'Расписание автобусов ' + titleFor(route) + ', время отправления, пункты посадки и прибытия.',
     path: routePath(route.from, route.to), pageType: 'route', route, body: resultsContent(route, date)
   });
@@ -303,19 +303,19 @@ export function resultsContent(route, date = today()) {
 }
 
 function contentPage(path, title, content) {
-  return page({path, title: title + ' — Туда‑сюда', description: title + '. Справка по междугородним автобусным поездкам.', pageType: 'content', body: '<div class="wrap content-page"><a href="/" class="text-link back-link">' + icon('back') + ' На главную</a><h1>' + title + '</h1>' + content + '</div>'});
+  return page({path, title: title + ' — Приветбилет', description: title + '. Справка по междугородним автобусным поездкам.', pageType: 'content', body: '<div class="wrap content-page"><a href="/" class="text-link back-link">' + icon('back') + ' На главную</a><h1>' + title + '</h1>' + content + '</div>'});
 }
 
 function carrierPage() {
   return page({
     path: '/perevozchikam/',
-    title: 'Для перевозчиков — Туда‑сюда',
-    description: 'Заявка на подключение междугородних рейсов перевозчика к Туда‑сюда.',
+    title: 'Для перевозчиков — Приветбилет',
+    description: 'Заявка на подключение междугородних рейсов перевозчика к Приветбилет.',
     pageType: 'carriers',
     body: `<div class="wrap content-page carrier-page">
       <a href="/" class="text-link back-link">${icon('back')} На главную</a>
       <h1>Для перевозчиков</h1>
-      <p class="carrier-intro">Предложите свои междугородние рейсы для подключения к «Туда‑сюда».</p>
+      <p class="carrier-intro">Предложите свои междугородние рейсы для подключения к «Приветбилет».</p>
       <form id="carrier-form" class="panel form-stack carrier-application" aria-labelledby="carrier-form-title" aria-describedby="carrier-demo" autocomplete="off" novalidate>
         <div>
           <h2 id="carrier-form-title">Заявка на подключение</h2>
@@ -361,7 +361,7 @@ export function publicPages() {
       ['/profil/', 'profile', 'Сохранённые данные'],
       ['/scenarii/', 'scenarios', 'Демонстрационные сценарии']
     ].map(([path, screen, title]) => [path, page({
-      path, title: title + ' — Туда-сюда', description: title + '. Интерактивный прототип на вымышленных данных.',
+      path, title: title + ' — Приветбилет', description: title + '. Интерактивный прототип на вымышленных данных.',
       pageType: 'experience', body: '<div class="wrap content-page" id="experience" data-screen="' + screen + '" aria-busy="true"><h1>' + title + '</h1><p role="status">Загружаем сценарий…</p><noscript>Для интерактивных сценариев включите JavaScript.</noscript></div>'
     })])),
     '/avtobusy/': contentPage('/avtobusy/', 'Автобусные направления', '<p>Выберите город отправления и направление, чтобы посмотреть рейсы на нужную дату.</p>' +
@@ -372,7 +372,7 @@ export function publicPages() {
       return [path, contentPage(path, 'Автобусы · ' + city.name, '<p>Пункты посадки указаны в деталях рейсов.</p><h2>Отправления</h2>' + directionsList(routes.filter(route => route.from === id)) + '<h2>Прибытия</h2>' + directionsList(routes.filter(route => route.to === id)))];
     })),
     '/avtobusy/poisk/': page({
-      title: 'Поиск автобусных рейсов — Туда‑сюда',
+      title: 'Поиск автобусных рейсов — Приветбилет',
       description: 'Поиск по населённым пунктам из расписаний перевозчиков.',
       path: '/avtobusy/poisk/', pageType: 'route',
       body: '<div id="search-results" class="content-placeholder"><div class="wrap content-page"><h1>Поиск рейсов</h1><p>Вернитесь к форме, чтобы выбрать направление.</p><a href="/" class="text-link">Перейти к поиску</a></div></div>'

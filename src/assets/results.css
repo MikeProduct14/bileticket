@@ -13,9 +13,9 @@
   text-align: left;
   overflow-wrap: anywhere;
 }
-.results-control[data-active] { border-color: #d7a99c; background: var(--rose); }
+.results-control[data-active] { border-color: var(--brand-line); background: var(--brand-soft); }
 .results-control svg { grid-column: 2; grid-row: 1; align-self: center; width: 14px; height: 14px; transform: rotate(90deg); }
-.results-selection { grid-column: 1 / -1; font-size: 12px; line-height: 1.35; font-weight: 750; color: var(--rust); }
+.results-selection { grid-column: 1 / -1; font-size: 12px; line-height: 1.35; font-weight: 750; color: var(--brand); }
 .results-filter-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 10px; margin-top: 5px; }
 .availability-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; font-weight: 750; font-size: 14px; }
 .availability-switch input {
@@ -27,13 +27,13 @@
   flex: none;
   margin: 0;
   padding: 2px;
-  border: 1px solid #87938c;
+  border: 1px solid #8390a4;
   border-radius: 20px;
   background: var(--neutral);
   cursor: pointer;
 }
-.availability-switch input::before { content: ''; width: 17px; height: 17px; border-radius: 50%; background: #64736a; }
-.availability-switch input:checked { justify-content: end; border-color: var(--green); background: var(--green); }
+.availability-switch input::before { content: ''; width: 17px; height: 17px; border-radius: 50%; background: var(--quiet); }
+.availability-switch input:checked { justify-content: end; border-color: var(--brand); background: var(--brand); }
 .availability-switch input:checked::before { background: white; }
 
 .results-sheet { inset: auto 0 0; height: auto; max-height: 85dvh; margin-inline: auto; border-radius: 18px 18px 0 0; }
@@ -49,7 +49,7 @@
 .carrier-identity svg { width: 17px; height: 17px; color: var(--quiet); }
 .demo-data { color: var(--quiet); font-size: 11px; padding: 2px 5px; border: 1px solid var(--line); border-radius: 5px; }
 .carrier-rating { display: inline-flex; align-items: center; gap: 5px; color: var(--quiet); font-size: 13px; }
-.carrier-rating svg { width: 15px; height: 15px; color: var(--rust); fill: var(--rose); }
+.carrier-rating svg { width: 15px; height: 15px; color: var(--brand); fill: var(--brand-soft); }
 .trip-amenities { display: flex; flex-wrap: wrap; gap: 4px 7px; padding: 0; margin: 8px 0 11px; list-style: none; }
 .trip-amenities li { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 3px 7px; border-radius: 6px; background: var(--neutral); color: var(--quiet); font-size: 12px; overflow-wrap: anywhere; }
 .trip-amenities svg { width: 14px; height: 14px; color: var(--green); }
@@ -62,12 +62,12 @@
 .itinerary time { min-width: 47px; font-weight: 750; color: var(--ink); }
 .itinerary li span, .itinerary strong { display: block; }
 .itinerary li span { color: var(--quiet); font-size: 12px; }
-.itinerary .itinerary-kind { color: var(--rust); font-weight: 800; }
+.itinerary .itinerary-kind { color: var(--brand); font-weight: 800; }
 .itinerary-endpoint strong { font-size: 16px; }
 .itinerary-marker { position: relative; }
-.itinerary-marker::before { content: ''; position: absolute; top: 6px; left: 2px; z-index: 1; width: 9px; height: 9px; border: 2px solid var(--rust); border-radius: 50%; background: white; }
-.itinerary-endpoint .itinerary-marker::before { background: var(--rust); }
-.itinerary-marker::after { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 1px; background: #d3a497; }
+.itinerary-marker::before { content: ''; position: absolute; top: 6px; left: 2px; z-index: 1; width: 9px; height: 9px; border: 2px solid var(--brand); border-radius: 50%; background: white; }
+.itinerary-endpoint .itinerary-marker::before { background: var(--brand); }
+.itinerary-marker::after { content: ''; position: absolute; left: 6px; top: 0; bottom: 0; width: 1px; background: var(--brand-line); }
 .itinerary li:first-child .itinerary-marker::after { top: 7px; }
 .itinerary li:last-child .itinerary-marker::after { bottom: auto; height: 7px; }
 

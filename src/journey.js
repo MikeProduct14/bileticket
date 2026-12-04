@@ -215,7 +215,7 @@ function createBase({ id, number, trip = {}, count = 1, seats = [], scenarioId =
       seat,
       seatMode: trip.seatMap === false || !seat ? 'assigned' : 'selected',
       carrier: typeof trip.carrier === 'string' ? trip.carrier : trip.carrier?.name || 'Демо-перевозчик «Тестовый рейс»',
-      issuer: 'Тестовая касса «Туда-сюда»',
+      issuer: 'Тестовая касса «Приветбилет»',
       route: { fromName: String(fromName), toName: String(toName) },
       departure: {
         date,
@@ -419,7 +419,13 @@ export function listOrders() {
   return Object.values(readState().orders).map(({ id, number }) => ({ id, number }));
 }
 // The UI checks hasAccess before calling this. All persisted data is explicitly fictional.
-export function getOrder(idOrNumber) { return clone(findOrder(readState(), idOrNumber)); }
+export function getOrder(idOrNumber) {
+  const order = clone(findOrder(readState(), idOrNumber));
+  order?.tickets.forEach(ticket => {
+    if (ticket.issuer === 'Тестовая касса «Туда-сюда»') ticket.issuer = 'Тестовая касса «Приветбилет»';
+  });
+  return order;
+}
 export function grantAccess(id) {
   const order = requiredOrder(readState(), id);
   const auth = readSession();

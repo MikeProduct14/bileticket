@@ -36,14 +36,14 @@ function versionsIndex(versions) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Версии прототипа | Туда-сюда</title>
+  <title>Версии прототипа | Приветбилет</title>
   <style>
     body { max-width: 36rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.5 system-ui, sans-serif; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Версии прототипа «Туда-сюда»</h1>
+    <h1>Версии прототипа «Приветбилет»</h1>
     <p><a href="../">Текущая версия</a></p>
     <ul>
 ${links.join('\n')}
