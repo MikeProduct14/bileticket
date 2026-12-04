@@ -53,6 +53,7 @@ main:focus, h1:focus, .order-status h2:focus { outline: none; }
 .brand-mark svg { width: 25px; height: 25px; }
 .brand-dot { color: var(--rust); margin-inline: .075em; }
 .desktop-nav, .footer-inner nav { display: flex; align-items: center; gap: 28px; }
+.desktop-nav, .footer-inner nav { flex-wrap: wrap; justify-content: flex-end; column-gap: 20px; row-gap: 0; }
 .desktop-nav a, .footer-inner nav a { text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 750; }
 .desktop-nav a:hover, .footer-inner nav a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .icon-button { width: 44px; height: 44px; display: inline-grid; place-items: center; flex: none; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 13px; }
@@ -429,6 +430,7 @@ label.field select { display: block; margin-top: 4px; }
   .directions-list a { min-height: 62px; padding-block: 9px; }
   .footer-inner { flex-direction: column; }
   .footer-inner nav { flex-wrap: wrap; gap: 2px 14px; }
+  .footer-inner nav { justify-content: flex-start; }
   .site-footer { margin-top: 42px; }
   .journey-header { margin-top: 10px; }
   .dates-panel { padding: 8px; }

@@ -35,7 +35,7 @@ export const titleFor = route => cities[route.from].name + ' — ' + cities[rout
 export const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 
 const brand = '<a class="brand" href="/" aria-label="Туда-сюда, главная"><span class="brand-mark">' + icon('route') + '</span><span>туда<span class="brand-dot">·</span>сюда</span></a>';
-const links = '<a href="/avtobusy/">Направления</a><a href="/vozvrat/">Вернуть билет</a><a href="/pomosh/posadka/">Помощь</a><a href="/perevozchikam/">Для перевозчиков</a>';
+const links = '<a href="/avtobusy/">Направления</a><a href="/zakaz/">Найти заказ</a><a href="/vozvrat/">Вернуть билет</a><a href="/pomosh/posadka/">Помощь</a><a href="/perevozchikam/">Для перевозчиков</a>';
 export const header = '<header class="site-header"><div class="wrap header-inner">' + brand + '<nav class="desktop-nav" aria-label="Основная навигация">' + links + '</nav><button type="button" class="icon-button menu-toggle" data-menu aria-label="Открыть меню" aria-haspopup="dialog">' + icon('menu') + '</button></div></header>';
 const footer = '<footer class="site-footer"><div class="wrap footer-inner"><div>' + brand + '<p>Расписание из документов носит справочный характер. Оформление билетов демонстрационное.</p></div><nav aria-label="Ссылки в подвале">' + links + '</nav></div></footer>';
 
@@ -53,6 +53,7 @@ export function page({ title, description, body, path = '/', pageType, route }) 
   <link rel="stylesheet" href="/assets/styles.css">
   ${pageType === 'route' ? '<link rel="stylesheet" href="/assets/results.css">' : ''}
   ${pageType === 'carriers' ? '<link rel="stylesheet" href="/assets/carriers.css">' : ''}
+  ${pageType === 'experience' ? '<link rel="stylesheet" href="/assets/experience.css">' : ''}
   <title>${escapeHTML(title)}</title>
   <script type="module" src="/assets/app.js"></script>
 </head>
@@ -118,6 +119,7 @@ export function home() {
         ${directionsList()}
       </section>
       <section class="home-section" aria-labelledby="help-heading"><div class="section-header"><h2 id="help-heading">Перед поездкой</h2></div>${supportTiles()}</section>
+      <details class="demo-controls"><summary>Демонстрационные сценарии</summary><p>Проверьте оплату, получение билетов, возврат и изменения поездки на тестовых заказах.</p><a class="text-link" href="/scenarii/">Открыть сценарии</a></details>
     </div>` });
 }
 
@@ -293,8 +295,8 @@ export function resultsContent(route, date = today()) {
       </section>
       <p class="schedule-note" data-demo-note${reference ? ' hidden' : ''}>Расписание и цены приведены для демонстрации.</p>
       <nav class="related-links" aria-label="Ссылки по маршруту">${reverse ? '<a href="' + escapeHTML(resultHref(reverse, date)) + '">Обратно: ' + titleFor(reverse) + '</a>' : ''}<a href="${sitePath('/pomosh/posadka/')}">Как проходит посадка</a></nav>
-      <details class="demo-controls"${route.price == null ? ' hidden' : ''}><summary>Демонстрационные состояния</summary><label for="demo-scenario">Сценарий для проверки интерфейса</label><select id="demo-scenario">
-        <option value="">${route.hasSchedule ? 'Расписание перевозчиков' : 'Обычное расписание'}</option><option value="available">Все типы рейсов</option><option value="empty">Нет рейсов</option><option value="sold">Нет мест</option><option value="mixed">Один рейс без цены</option><option value="price-unknown">Цены уточняются</option><option value="error">Сбой расписания</option><option value="offline">Сохранённое расписание</option><option value="seat-lost">Потеря места при резерве</option><option value="expired">Истечение резерва</option><option value="repriced">Изменение цены</option><option value="pending">Оплата проверяется</option><option value="declined">Оплата отклонена</option><option value="issuing">Билет оформляется</option>
+      <details class="demo-controls"${route.price == null ? ' hidden' : ''}><summary>Демонстрационные состояния</summary><a class="text-link" href="${sitePath('/scenarii/')}">Сценарии заказа, возврата и инцидентов</a><label for="demo-scenario">Сценарий для проверки интерфейса</label><select id="demo-scenario">
+        <option value="">${route.hasSchedule ? 'Расписание перевозчиков' : 'Обычное расписание'}</option><option value="available">Все типы рейсов</option><option value="empty">Нет рейсов</option><option value="sold">Нет мест</option><option value="mixed">Один рейс без цены</option><option value="price-unknown">Цены уточняются</option><option value="error">Сбой расписания</option><option value="offline">Сохранённое расписание</option><option value="seat-lost">Потеря места при резерве</option><option value="expired">Истечение резерва</option><option value="repriced">Изменение цены</option><option value="sales-closed">Стоп продаж во время анкеты</option><option value="pending">Оплата проверяется</option><option value="declined">Оплата отклонена</option><option value="issuing">Билет оформляется</option>
       </select></details>
     </div>
     <section class="wrap journey checkout" id="checkout" aria-label="Оформление заказа" hidden></section>`;
@@ -302,46 +304,6 @@ export function resultsContent(route, date = today()) {
 
 function contentPage(path, title, content) {
   return page({path, title: title + ' — Туда‑сюда', description: title + '. Справка по междугородним автобусным поездкам.', pageType: 'content', body: '<div class="wrap content-page"><a href="/" class="text-link back-link">' + icon('back') + ' На главную</a><h1>' + title + '</h1>' + content + '</div>'});
-}
-
-function returnPage() {
-  return page({
-    path: '/vozvrat/', pageType: 'refund', title: 'Вернуть билет — Туда‑сюда',
-    description: 'Правила, расчёт и демонстрационный возврат автобусных билетов по номеру заказа.',
-    body: `<div class="wrap content-page refund-page">
-      <a href="/" class="text-link back-link">${icon('back')} На главную</a>
-      <h1>Вернуть билет</h1>
-      <div id="refund-intro">
-        <p>Введите номер из билета или со страницы заказа.</p>
-        <p class="notice">Демовозврат доступен для билета, оформленного в этой вкладке.</p>
-      </div>
-      <form class="panel form-stack refund-form" id="refund-form" novalidate>
-        <div class="field">
-          <label for="refund-number">Номер заказа</label>
-          <input type="text" id="refund-number" placeholder="ТС-123456" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="refund-number-error" required>
-          <p class="error" id="refund-number-error" hidden></p>
-        </div>
-        <button type="button" class="text-link" data-use-demo-order hidden>Подставить номер демозаказа</button>
-        <div id="refund-quote" aria-live="polite"></div>
-        <fieldset class="purchase-consent" id="refund-consent">
-          <legend class="sr-only">Согласие на возврат</legend>
-          <div class="consent-row"><input type="checkbox" id="refund-agree" aria-describedby="refund-consent-error" required><label for="refund-agree">Ознакомился с правилами возврата</label></div>
-          <button type="button" class="text-link doc-link" data-refund-rules aria-haspopup="dialog">Правила возврата</button>
-          <p class="error" id="refund-consent-error" hidden></p>
-        </fieldset>
-        <button type="submit" class="button primary full" data-submit-refund disabled>Оформить возврат</button>
-        <noscript><p>Для возврата в демоверсии включите JavaScript.</p></noscript>
-      </form>
-      <section class="panel form-stack refund-result" id="refund-result" aria-labelledby="refund-result-title" hidden>
-        <span class="route-icon">${icon('check')}</span>
-        <h2 id="refund-result-title" tabindex="-1"></h2>
-        <div id="refund-result-copy"></div>
-        <p>Почта поддержки в демоверсии <strong>${demoSupportEmail}</strong></p>
-        <button type="button" class="text-link" data-reset-refund>Проверить другой номер</button>
-      </section>
-      <p class="field-hint" id="refund-start" hidden>Для проверки оформите демобилет через <a href="/">поиск рейсов</a>.</p>
-    </div>`
-  });
 }
 
 function carrierPage() {
@@ -389,7 +351,19 @@ export function publicPages() {
   const directory = [...new Set(routes.flatMap(route => [route.from, route.to]))];
   return {
     '/': home(),
-    '/vozvrat/': returnPage(),
+    ...Object.fromEntries([
+      ['/zakaz/', 'order', 'Ваш заказ'],
+      ['/oplata/', 'payment', 'Тестовая оплата'],
+      ['/bilet/', 'ticket', 'Демонстрационный билет'],
+      ['/chek/', 'receipt', 'Демонстрационный чек'],
+      ['/vozvrat/', 'refund', 'Возврат билета'],
+      ['/obrashchenie/', 'support', 'Обращение в поддержку'],
+      ['/profil/', 'profile', 'Сохранённые данные'],
+      ['/scenarii/', 'scenarios', 'Демонстрационные сценарии']
+    ].map(([path, screen, title]) => [path, page({
+      path, title: title + ' — Туда-сюда', description: title + '. Интерактивный прототип на вымышленных данных.',
+      pageType: 'experience', body: '<div class="wrap content-page" id="experience" data-screen="' + screen + '" aria-busy="true"><h1>' + title + '</h1><p role="status">Загружаем сценарий…</p><noscript>Для интерактивных сценариев включите JavaScript.</noscript></div>'
+    })])),
     '/avtobusy/': contentPage('/avtobusy/', 'Автобусные направления', '<p>Выберите город отправления и направление, чтобы посмотреть рейсы на нужную дату.</p>' +
       directory.map(id => '<section class="catalog-group"><h2><a href="/avtobusy/' + id + '/">' + cities[id].name + '</a></h2>' + directionsList(routes.filter(route => route.from === id)) + '</section>').join('')),
     ...Object.fromEntries(directory.map(id => {
@@ -405,7 +379,6 @@ export function publicPages() {
     }),
     ...Object.fromEntries(routes.map(route => [routePath(route.from, route.to), resultsView(route)])),
     ...Object.fromEntries(Object.entries(articles).map(([path, [title, body]]) => [path, contentPage(path, title, body + '<h2>Проверить свой маршрут</h2>' + directionsList([routes[0], routes[1]]))])),
-    '/perevozchikam/': carrierPage(),
-    '/profil/': contentPage('/profil/', 'Демопрофиль', '<div class="panel form-stack" id="profile-panel"><p>Здесь можно проверить повторную покупку с тестовыми контактами.</p></div>')
+    '/perevozchikam/': carrierPage()
   };
 }

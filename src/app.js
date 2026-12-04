@@ -1,10 +1,11 @@
-import { cities, routesByPath, sitePath, today, offsetDate, dateLabel, validDate, rub, tripsFor, dayPrice, refundFor, sortTrips, searchPath, findRoute, resultHref, isReferenceSchedule } from './data.js';
-import { icon, titleFor, escapeHTML, navLinks, documentButton, tripCard, tripDetails, timeLine, dateStrip, supportChannels, resultsContent, refundDetails as tripRefundDetails } from './views.js';
+import { cities, routesByPath, sitePath, today, offsetDate, dateLabel, validDate, rub, tripsFor, dayPrice, sortTrips, searchPath, findRoute, resultHref, isReferenceSchedule } from './data.js';
+import { icon, titleFor, escapeHTML, navLinks, documentButton, tripCard, timeLine, dateStrip, supportChannels, resultsContent, refundDetails as tripRefundDetails } from './views.js';
 import {
   canAddPassenger, demoContacts, documentsByType, emptyDraft, examplePassenger, fieldId, formatBirthInput, genders,
   hasAllSeats, inputField, passengerCard, peopleLabel, seatChoices, selectedOption, selectOptions,
   totalFor, validationMessage
 } from './passengers.js';
+import { createOrder, importLegacyOrder, getProfile, perform } from './journey.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -33,7 +34,7 @@ const documents = {
     ['Если оплата проверяется', 'Сохраните номер заказа. В заказе можно проверить состояние операции и перейти в справку.']
   ]],
   profile: ['Согласие на сохранение контактов', [
-    ['Что сохраняется', 'Телефон и электронная почта могут использоваться для следующей покупки после входа в профиль и подтверждения контактов.'],
+    ['Что сохраняется', 'Для повторной покупки сохраняются вымышленные ФИО, дата рождения, электронная почта и телефон. Поля документа потребуется заполнить в новой анкете.'],
     ['Как используется согласие', 'Отметка отдельная и добровольная. В прототипе проверка контактов и профиль показаны в учебном режиме.']
   ]]
 };
@@ -60,6 +61,7 @@ let searching = false;
 let resultsScroll = 0;
 let scheduleTimer;
 let resultState = '';
+let scheduleUpdatedAt;
 let step = '';
 let booking;
 let formDraft = emptyDraft();
@@ -494,6 +496,7 @@ function refreshResults({ loading = true } = {}) {
 }
 function renderResults() {
   resultState = '';
+  if (!['offline', 'error'].includes(scenario)) scheduleUpdatedAt = Date.now();
   const strip = $('[data-date-strip]');
   if (['error', 'offline'].includes(scenario)) {
     strip.innerHTML = dateStrip(route, date, 'price-unknown');
@@ -526,7 +529,7 @@ function renderResults() {
     const minimum = dayPrice(route, date, scenario);
     const allSold = !trips.some(trip => trip.seats);
     const flags = {
-      offline: 'Показываем сохранённое расписание. Проверьте наличие и цену после подключения к сети.',
+      offline: (scheduleUpdatedAt ? 'Сохранённое расписание обновлено ' + new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', dateStyle: 'short', timeStyle: 'short' }).format(scheduleUpdatedAt) + ' МСК.' : 'Время обновления сохранённого расписания неизвестно.') + ' Повторите проверку наличия и цены после подключения к сети.',
       'price-unknown': 'Цены уточняются. Можно посмотреть расписание или повторить проверку.'
     };
     caption.textContent = 'Рейсов: ' + visible.length + ' · местное время';
@@ -549,7 +552,6 @@ function openResultControl(group) {
 const steps = ['seat', 'passenger', 'review', 'order'];
 const stageNames = ['Место', 'Пассажир', 'Проверка', 'Заказ'];
 const storageKey = sitePath('tuda-suda-demo-booking');
-const profileKey = sitePath('tuda-suda-demo-profile');
 
 function storeBooking() {
   try {
@@ -595,176 +597,6 @@ function chosenTrip() {
   return trip && { ...trip, price: booking.price, refundPolicy: booking.refundPolicy ?? trip.refundPolicy };
 }
 
-function orderDigits(value = '') {
-  return value.trim().match(/^(?:(?:ТС|TC)\s*[-‐‑–—]?\s*)?(\d{6})$/iu)?.[1];
-}
-
-function initRefundForm(form) {
-  const number = $('#refund-number', form);
-  const numberError = $('#refund-number-error', form);
-  const consent = $('#refund-consent', form);
-  const agree = $('#refund-agree', form);
-  const agreeError = $('#refund-consent-error', form);
-  const quotePanel = $('#refund-quote', form);
-  const submit = $('[data-submit-refund]', form);
-  const fill = $('[data-use-demo-order]', form);
-  const intro = $('#refund-intro');
-  const result = $('#refund-result');
-  const start = $('#refund-start');
-  let preview;
-
-  function findOrder() {
-    const digits = orderDigits(number.value);
-    const order = readStoredBooking();
-    if (!digits || order?.status !== 'issued' || digits !== orderDigits(order.orderId) ||
-        !Array.isArray(order.passengers) || !order.passengers.length || !Number.isFinite(order.price)) return null;
-    const orderRoute = routesByPath[order.path];
-    const trip = orderRoute && tripsFor(orderRoute, order.date, 'available').find(item => item.id === order.tripId);
-    if (!trip) return null;
-    const ticket = { ...trip, refundPolicy: order.refundPolicy ?? trip.refundPolicy };
-    return { order, ticket, quote: order.refundQuote ?? refundFor(ticket, totalFor(order)) };
-  }
-
-  function showDemoHint() {
-    const order = readStoredBooking();
-    fill.hidden = order?.status !== 'issued';
-    start.hidden = !fill.hidden;
-  }
-
-  function setAgreementError(message) {
-    setError(agree, agreeError, message);
-    if (message) consent.dataset.invalid = 'true';
-    else delete consent.dataset.invalid;
-  }
-
-  function showQuote(details) {
-    preview = details;
-    consent.hidden = Boolean(details?.order.returnStatus);
-    agree.disabled = Boolean(details && !details.quote.available);
-    submit.disabled = agree.disabled && !consent.hidden;
-    submit.textContent = details?.order.returnStatus ? 'Проверить статус возврата' : 'Оформить возврат';
-    if (!details) {
-      quotePanel.innerHTML = '';
-      return;
-    }
-    const { order, quote, ticket } = details;
-    const ticketScope = order.passengers.length === 1 ? 'Возврат билета по этому заказу.' : 'Возврат всех билетов в заказе.';
-    const status = order.returnStatus ? 'Возврат по этому заказу уже запрошен.' :
-      quote.available ? ticketScope : 'Срок возврата по этому демотарифу истёк.';
-    quotePanel.innerHTML = '<div class="refund-quote-inner"><strong>' + escapeHTML(titleFor(ticket.route)) + '</strong><p>' +
-      dateLabel(ticket.date) + ' · ' + ticket.departure + ' · ' + peopleLabel(order.passengers.length) + '</p>' +
-      '<dl class="price-list"><div><dt>Удержание</dt><dd>' + priceText(quote.withholding) +
-      '</dd></div><div class="price-total"><dt>К возврату</dt><dd>' + priceText(quote.refund) + '</dd></div></dl><p>' + status + '</p></div>';
-  }
-
-  function numberChanged() {
-    setError(number, numberError, '');
-    agree.checked = false;
-    setAgreementError('');
-    showQuote(findOrder());
-  }
-
-  number.addEventListener('input', numberChanged);
-  fill.addEventListener('click', () => {
-    showDemoHint();
-    if (fill.hidden) return;
-    number.value = readStoredBooking().orderId;
-    numberChanged();
-    number.focus();
-  });
-  agree.addEventListener('change', () => {
-    if (agree.checked) setAgreementError('');
-  });
-  $('[data-refund-rules]', form).addEventListener('click', () => {
-    const details = findOrder();
-    if (details) sheet.open('Правила возврата', tripRefundDetails(details.ticket, null), '', 'document-sheet');
-    else openDocument('refund');
-  });
-  $('[data-reset-refund]', result).addEventListener('click', () => {
-    result.hidden = true;
-    intro.hidden = false;
-    form.hidden = false;
-    form.reset();
-    numberChanged();
-    showDemoHint();
-    number.focus();
-  });
-
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    const details = findOrder();
-    if (!details) {
-      const message = !number.value.trim() ? 'Введите номер заказа.' : !orderDigits(number.value)
-        ? 'Введите шестизначный номер заказа. Например, ТС-123456.'
-        : 'Оформленный демозаказ с таким номером в этой вкладке не найден. Проверьте номер.';
-      setError(number, numberError, message);
-      number.focus();
-      return;
-    }
-    const { order, quote } = details;
-    const alreadyRequested = Boolean(order.returnStatus);
-    if (!alreadyRequested) {
-      if (!quote.available || preview?.quote.refund !== quote.refund) {
-        showQuote(details);
-        agree.checked = false;
-        if (quote.available) {
-          setAgreementError('Расчёт обновился. Проверьте сумму и подтвердите согласие.');
-          agree.focus();
-        } else number.focus();
-        return;
-      }
-      if (!agree.checked) {
-        setAgreementError('Подтвердите, что ознакомились с правилами возврата.');
-        agree.focus();
-        return;
-      }
-      order.refundQuote = quote;
-      order.returnStatus = 'complete';
-      try {
-        sessionStorage.setItem(storageKey, JSON.stringify(order));
-      } catch {
-        setError(number, numberError, 'Не удалось сохранить возврат в демоверсии. Попробуйте снова.');
-        number.focus();
-        return;
-      }
-    }
-    const title = $('#refund-result-title', result);
-    title.textContent = order.returnStatus === 'pending' ? 'Демовозврат в обработке' :
-      alreadyRequested ? 'Демовозврат уже оформлен' : 'Демовозврат оформлен';
-    $('#refund-result-copy', result).innerHTML = '<p>Заказ ' + escapeHTML(order.orderId) + ' · К возврату ' + priceText(quote.refund) +
-      '</p><p>При реальном возврате деньги поступят на карту, которой оплатили заказ. Срок зачисления зависит от банка.</p>';
-    form.hidden = true;
-    intro.hidden = true;
-    result.hidden = false;
-    title.focus();
-  });
-  showDemoHint();
-  showQuote(findOrder());
-}
-
-function profileStatus(next) {
-  try {
-    if (next) sessionStorage.setItem(profileKey, next);
-    return sessionStorage.getItem(profileKey);
-  } catch {
-    return null;
-  }
-}
-
-function renderProfile() {
-  const panel = $('#profile-panel');
-  if (!panel) return;
-  const status = profileStatus();
-  panel.innerHTML = status === 'active'
-    ? '<h2>Вы вошли в демопрофиль</h2><p>Доступны пример почты ' + demoContacts.email + ' и тестовый телефон ' + demoContacts.phone + '. При повторном оформлении их можно подставить и отредактировать.</p><a class="text-link" href="' + sitePath('/') + '">Найти рейс</a>' + button('Выйти', 'data-demo-signout', 'secondary')
-    : status === 'eligible'
-      ? '<p>В предыдущем демозаказе было отмечено согласие. Для проверки повторной покупки войдите в демопрофиль с вымышленными контактами.</p>' + button('Войти в демопрофиль', 'data-demo-signin')
-      : '<p>Демопрофиль становится доступен после оформления билета с согласием на сохранение контактов.</p><a class="text-link" href="' + sitePath('/') + '">Найти рейс</a>';
-}
-
-function enableDemoProfile() {
-  if (booking.profileOffered && !profileStatus()) profileStatus('eligible');
-}
 function showStep(next, replace = false) {
   const url = new URL(location.href);
   url.searchParams.set('date', date);
@@ -784,15 +616,21 @@ function startBooking(id) {
     }
     return;
   }
+  if (booking && !booking.journeyId && booking.passengers.length > trip.seats) {
+    sheet.open('Для группы не хватает мест', '<p>На выбранном рейсе доступно ' + trip.seats + ' мест, в вашей анкете ' + peopleLabel(booking.passengers.length) + '. Выберите другой рейс или измените состав пассажиров.</p>', button('Вернуться к пассажирам', 'data-edit-group'), 'document-sheet');
+    return;
+  }
   resultsScroll = window.scrollY;
+  const previous = booking && !booking.journeyId ? booking : null;
   history.replaceState({ ...history.state, resultsScroll, filters, sort, scenario }, '');
   booking = {
-    path: location.pathname, date, tripId: id, scenario, passengers: [{ id: 1, seat: null }], nextPassengerId: 2, lostSeat: null,
+    path: location.pathname, date, tripId: id, scenario, passengers: previous?.passengers ?? [{ id: 1, seat: null }], nextPassengerId: previous?.nextPassengerId ?? 2, lostSeat: null,
     refundPolicy: trip.refundPolicy,
     price: trip.price, originalPrice: trip.price, reserveUntil: 0, orderId: null,
     status: '', returnStatus: '', profileOffered: false
   };
-  formDraft = emptyDraft();
+  if (!previous) formDraft = emptyDraft();
+  if (!trip.seatMap || !hasAllSeats(trip, booking)) booking.passengers.forEach(person => { person.seat = null; });
   fieldErrors.clear();
   consentError = '';
   storeBooking();
@@ -801,6 +639,11 @@ function startBooking(id) {
 
 function renderStep(next, { keepScroll = false } = {}) {
   if (!route) return;
+  if (next === 'order' && booking?.orderId && !booking.journeyId) migrateLegacyOrder();
+  if (next === 'order' && booking?.journeyId) {
+    location.replace(sitePath('/zakaz/') + '?order=' + encodeURIComponent(booking.journeyId));
+    return;
+  }
   const previous = step;
   step = booking && steps.includes(next) ? next : '';
   routeView.hidden = Boolean(step);
@@ -870,19 +713,18 @@ function passengerView(trip) {
     button('Добавить пассажира', 'data-add-passenger' + (addAvailable ? '' : ' disabled'), 'secondary full') +
     (addAvailable ? '' : '<p class="field-hint" role="status">Все доступные места на этом рейсе выбраны.</p>') +
     '<section class="panel"><h2>Контакты покупателя</h2><div class="form-stack">' +
-    (profileStatus() === 'active' ? button('Подставить контакты из демопрофиля', 'data-fill-profile', 'secondary') : '') +
-    inputField('email', formDraft) + inputField('phone', formDraft) + '<label class="checkbox"><input type="checkbox" name="saveProfile"' + (formDraft.saveProfile ? ' checked' : '') + '><span>Сохранить почту и телефон для следующей покупки</span></label>' +
+    (getProfile().status === 'active' ? button('Подставить данные из демопрофиля', 'data-fill-profile', 'secondary') : '') +
+    inputField('email', formDraft) + inputField('phone', formDraft) + '<label class="checkbox"><input type="checkbox" name="saveProfile"' + (formDraft.saveProfile ? ' checked' : '') + '><span>Сохранить вымышленные ФИО, дату рождения, почту и телефон для следующей покупки</span></label>' +
     documentButton('profile', 'Согласие на сохранение контактов') + '</div></section>' +
     '<button type="submit" class="button primary full">Проверить заказ</button></form>' + summaryPanel(trip) + '</div>';
 }
 
 function summaryPanel(trip, action = '') {
   const total = totalFor(booking);
-  const fee = 190 * booking.passengers.length;
   return '<aside class="panel summary-panel"><h2>Ваша поездка</h2>' + timeLine(trip) +
     '<p class="field-hint">' + escapeHTML(trip.carrier.name) + ' · <span data-selected-seats>' + seatSummary(trip) + '</span></p>' +
-    '<dl class="price-list"><div><dt>Билеты · ' + peopleLabel(booking.passengers.length) + '</dt><dd>' + priceText(total - fee) + '</dd></div><div><dt>Сервисный сбор</dt><dd>' + priceText(fee) + '</dd></div><div class="price-total"><dt>Итого</dt><dd>' + priceText(total) + '</dd></div></dl>' +
-    '<p class="field-hint">Сбор включён. Багаж оплачивается при посадке.</p>' +
+    '<dl class="price-list"><div><dt>Билеты · ' + peopleLabel(booking.passengers.length) + '</dt><dd>' + priceText(total) + '</dd></div><div class="price-total"><dt>Итого</dt><dd>' + priceText(total) + '</dd></div></dl>' +
+    '<p class="field-hint">Конечная цена билетов. Багаж оплачивается при посадке.</p>' +
     (booking.reserveUntil && !booking.status ? '<p class="reserve-line">' + icon('clock') + ' <span data-reserve-time>Уточняем срок резерва</span></p>' : '') +
     '<div class="doc-links">' + documentButton('bag', 'Ограничения перевозки багажа') + '<button type="button" class="text-link doc-link" data-booking-refund>Условия возврата</button>' + documentButton('purchase', 'Условия покупки электронных билетов') + '</div>' +
     (action ? '<div class="summary-action">' + action + '</div>' : '') + '</aside>';
@@ -897,6 +739,7 @@ function seatSummary(trip) {
 
 function reviewView(trip) {
   const fareChanged = booking.price !== booking.originalPrice && !booking.acceptedPrice;
+  const salesClosed = booking.status === 'sales-closed';
   const people = booking.passengers.map((person, index) => {
     const draft = savedDraft(person);
     const fullname = [draft.lastName, draft.firstName, draft.middleName].filter(Boolean).join(' ');
@@ -907,34 +750,19 @@ function reviewView(trip) {
   }).join('');
   const traveller = '<section class="panel review-passenger"><div class="inline-head"><h2>Пассажиры и контакты</h2><button type="button" class="text-link" data-edit-passenger>Изменить</button></div>' +
     people + '<dl class="data-list"><div><dt>Электронная почта</dt><dd>' + escapeHTML(formDraft.email || '') + '</dd></div><div><dt>Телефон</dt><dd>' + escapeHTML(formDraft.phone || '') + '</dd></div></dl></section>';
-  const payment = '<section class="panel form-stack review-payment"><h2>Оплата</h2><div class="pay-method">' + icon('card') + ' Демооплата картой</div><p class="field-hint">Тестовый платёж. Реквизиты карты вводить не нужно.</p>' +
+  const payment = '<section class="panel form-stack review-payment"><h2>Оплата</h2><div class="pay-method">' + icon('card') + ' Демооплата картой</div><p class="field-hint">После подтверждения откроется тестовая оплата. В заказе будут вымышленные данные пассажиров.</p>' +
     '<fieldset id="purchase-consent" class="purchase-consent"><legend class="sr-only">Согласие на покупку</legend><div class="consent-row"><input type="checkbox" id="purchase-agree"' + (formDraft.purchaseAgree ? ' checked' : '') + ' aria-describedby="purchase-error"><div><label for="purchase-agree">Принимаю условия покупки</label>' +
     documentButton('purchase', 'Условия покупки электронных билетов') + '</div></div><p class="error" id="purchase-error" hidden></p></fieldset>' +
     (fareChanged ? '<div class="notice" role="status">Цена изменилась: <del>' + priceText(totalFor(booking, booking.originalPrice)) + '</del> → <strong>' + priceText(totalFor(booking)) + '</strong>. ' +
-      button('Принять новую цену', 'data-accept-price', 'secondary') + '</div>' : '') +
+      '<p>Перевозчик обновил тариф при проверке мест.</p>' + button('Принять новую цену', 'data-accept-price', 'secondary') + button('Выбрать другой рейс', 'data-refuse-price', 'secondary') + '</div>' : '') +
+    (salesClosed ? '<div class="notice" role="status">Продажа билетов на этот рейс закрыта. Данные пассажиров сохранены в действующей форме. ' + button('Посмотреть другие рейсы', 'data-sales-alternatives', 'secondary') + '</div>' : '') +
     (booking.status === 'expired' ? '<div class="notice" role="status">Срок резерва истёк. Подтвердите место заново. ' + button('Вернуться к месту', 'data-renew-seat', 'secondary') + '</div>' : '') +
     '<p class="error" data-pay-error hidden></p>' +
-    button('Оплатить ' + rub(totalFor(booking)), 'data-pay' + (fareChanged || booking.status === 'expired' ? ' disabled' : '')) + '</section>';
+    button('Оплатить ' + rub(totalFor(booking)), 'data-pay' + (fareChanged || salesClosed || booking.status === 'expired' ? ' disabled' : '')) + '</section>';
   return '<div class="checkout-grid review-grid">' + traveller + summaryPanel(trip) + payment + '</div>';
 }
-function orderView(trip) {
-  const single = booking.passengers.length === 1;
-  const stage = {
-    processing: ['Проверяем оплату', 'Запрос принят. Статус платежа обновится в этом заказе.', ''],
-    pending: ['Проверяем оплату', 'Исход операции уточняется. Можно повторить проверку статуса в этом же заказе.', button('Проверить статус', 'data-check-status', 'secondary')],
-    issuing: ['Билет оформляется', 'Демооплата подтверждена. Проверяем выдачу билета.', button('Обновить статус', 'data-check-status', 'secondary')],
-    declined: ['Оплата отклонена', 'В демосценарии платёж не прошёл. Повторить оплату можно из проверки заказа.', button('Вернуться к оплате', 'data-retry-payment', 'secondary')],
-    issued: booking.returnStatus === 'complete' ? ['Поездка отменена', 'Статус демовозврата доступен ниже.', ''] :
-      [single ? 'Билет оформлен' : 'Билеты оформлены', 'Детали демонстрационной поездки доступны ниже.', button(single ? 'Открыть билет' : 'Открыть билеты', 'data-ticket')]
-  }[booking.status] || ['Заказ сохранён', 'Статус можно проверить здесь.', button('Проверить статус', 'data-check-status', 'secondary')];
-  const refund = booking.status !== 'issued' ? '' :
-    '<section class="panel form-stack"><h2>Возврат</h2>' + (booking.returnStatus ?
-      '<p role="status">' + (booking.returnStatus === 'complete' ? 'Демовозврат оформлен · ' + priceText(booking.refundQuote?.refund ?? totalFor(booking)) : 'Тестовый запрос на возврат в обработке') + '</p>' +
-      (booking.returnStatus !== 'complete' ? button('Проверить возврат', 'data-check-refund', 'secondary') : '') :
-      '<p>Посмотрите условия для этого билета и сумму возврата.</p><a class="button secondary" href="' + sitePath('/vozvrat/') + '">Вернуть билет по номеру заказа</a>') + '</section>';
-  const profile = booking.status === 'issued' && booking.profileOffered ? '<a href="' + sitePath('/profil/') + '" class="text-link">Открыть демопрофиль</a>' : '';
-  return '<div class="checkout-grid"><div class="form-stack"><section class="panel form-stack order-status"><span class="route-icon">' + icon(booking.status === 'issued' ? 'check' : 'ticket') + '</span><h2>' + stage[0] + '</h2><p>' +
-    stage[1] + '</p>' + stage[2] + '<a href="' + sitePath('/pomosh/vozvrat/') + '" class="text-link">Справка по заказу</a>' + profile + '</section>' + refund + '</div>' + summaryPanel(trip) + '</div>';
+function orderView() {
+  return '<section class="panel"><h2>Открываем заказ</h2><p role="status">Восстанавливаем тестовые билеты и операции.</p></section>';
 }
 
 function passengerFor(control) {
@@ -967,6 +795,7 @@ function verifyPassenger(event) {
   if (booking.scenario === 'repriced' && booking.price === booking.originalPrice) {
     booking.price += 240;
   }
+  if (booking.scenario === 'sales-closed') booking.status = 'sales-closed';
   storeBooking();
   showStep('review');
 }
@@ -1081,7 +910,12 @@ function reserveSeat() {
   showStep('passenger');
 }
 
-let paymentTimer;
+function migrateLegacyOrder() {
+  const order = importLegacyOrder({ trip: chosenTrip(), booking });
+  booking.journeyId = order.id;
+  storeBooking();
+}
+
 function beginPayment() {
   if (!booking || booking.status || !booking.reserveUntil || Date.now() >= booking.reserveUntil) return;
   const payError = $('[data-pay-error]');
@@ -1097,25 +931,28 @@ function beginPayment() {
     highlightConsent('Подтвердите согласие, чтобы перейти к оплате.');
     return agreement.focus();
   }
-  booking.status = 'processing';
-  booking.orderId ||= 'ТС‑' + String(Math.floor(Math.random() * 900000 + 100000));
-  booking.profileOffered = Boolean(formDraft.saveProfile);
-  storeBooking();
-  showStep('order', true);
-  waitForPayment();
-}
-
-function waitForPayment() {
-  clearTimeout(paymentTimer);
-  paymentTimer = setTimeout(() => {
-    if (!booking || booking.status !== 'processing') return;
-    const states = { pending: 'pending', declined: 'declined', issuing: 'issuing' };
-    booking.status = states[booking.scenario] || 'issued';
-    if (booking.retried && booking.status === 'declined') booking.status = 'issued';
-    if (booking.status === 'issued') enableDemoProfile();
+  const control = $('[data-pay]');
+  control.disabled = true;
+  try {
+    const scenarioIds = { pending: 'payment-unknown', declined: 'payment-declined', issuing: 'issue-wait' };
+    booking.clientKey ||= crypto.randomUUID();
+    const order = createOrder({
+      trip: chosenTrip(), count: booking.passengers.length,
+      seats: booking.passengers.map(person => person.seat),
+      scenarioId: scenarioIds[booking.scenario] || 'success',
+      saveConsent: Boolean(formDraft.saveProfile), clientKey: booking.clientKey
+    });
+    perform(order.id, 'start-payment');
+    booking.journeyId = order.id;
+    booking.orderId = order.number;
+    booking.status = 'processing';
     storeBooking();
-    if (step === 'order') renderStep('order', { keepScroll: true });
-  }, 1100);
+    location.assign(sitePath('/oplata/') + '?order=' + encodeURIComponent(order.id) + '&gateway=1');
+  } catch (error) {
+    control.disabled = false;
+    payError.textContent = error.message;
+    payError.hidden = false;
+  }
 }
 
 function savePassengerInput(input) {
@@ -1170,8 +1007,10 @@ function restoreFromURL({ initialLoad = false } = {}) {
   const requestedDate = params().get('date');
   const currentDay = today();
   const defaultDate = routeView.dataset.date >= currentDay ? routeView.dataset.date : currentDay;
-  const restoredDate = validDate(requestedDate) && requestedDate >= currentDay ? requestedDate : defaultDate;
   const next = params().get('step');
+  const saved = initialLoad ? readStoredBooking() : booking;
+  const existingOrder = next === 'order' && saved?.orderId && saved.path === location.pathname && validDate(saved.date);
+  const restoredDate = existingOrder ? saved.date : validDate(requestedDate) && requestedDate >= currentDay ? requestedDate : defaultDate;
   restoreResultsControls();
   $('#demo-scenario').value = scenario;
   if (restoredDate !== date || initialLoad || !next) {
@@ -1195,7 +1034,7 @@ function restoreFromURL({ initialLoad = false } = {}) {
     if (!steps.includes(target) || (target === 'order' && !booking.orderId)) return showStep('', true);
     if (target !== next) showStep(target, true);
     else renderStep(target);
-    if (booking.status === 'processing') waitForPayment();
+
   } else {
     renderStep('', { keepScroll: initialLoad });
   }
@@ -1239,7 +1078,11 @@ document.addEventListener('click', event => {
   else if ('close' in data) sheet.close();
   else if ('support' in data) {
     control.focus({ preventScroll: true });
-    sheet.open('Связаться', supportChannels(), '', 'support-sheet');
+    const context = new URLSearchParams();
+    const orderId = params().get('order') || booking?.journeyId;
+    if (orderId) context.set('order', orderId);
+    if (params().get('ticket')) context.set('ticket', params().get('ticket'));
+    sheet.open('Связаться', supportChannels() + '<a class="button primary" href="' + sitePath('/obrashchenie/') + (context.size ? '?' + context : '') + '">Написать в поддержку</a>', '', 'support-sheet');
   }
   else if ('tripRefund' in data) {
     const trip = step && booking ? chosenTrip() : renderedTrip.get(data.tripRefund);
@@ -1316,17 +1159,24 @@ document.addEventListener('click', event => {
     control.disabled = true;
     changePassengerOption(data.passengerChoice);
   }
-  else if ('demoSignin' in data || 'demoSignout' in data) {
-    profileStatus('demoSignin' in data ? 'active' : 'eligible');
-    renderProfile();
-    $('#profile-panel').setAttribute('tabindex', '-1');
-    $('#profile-panel').focus();
-  } else if ('fillProfile' in data) {
-    for (const [key, value] of Object.entries(demoContacts)) {
-      formDraft[key] = value;
+  else if ('fillProfile' in data) {
+    const profile = getProfile();
+    if (profile.status !== 'active') return;
+    const contacts = profile.contacts || demoContacts;
+    for (const key of ['email', 'phone']) {
+      formDraft[key] = contacts[key];
       $('#' + key).value = formDraft[key];
       checkField($('#' + key));
     }
+    booking.passengers.forEach((person, index) => {
+      const sample = profile.passengers?.[index];
+      if (sample) {
+        const birth = /^\d{4}-\d{2}-\d{2}$/.test(sample.birth) ? sample.birth.split('-').reverse().join('.') : sample.birth;
+        Object.assign(savedDraft(person), sample, { birth });
+        for (const key of Object.keys(sample)) fieldErrors.delete(fieldId(key, person));
+      }
+    });
+    renderStep('passenger', { keepScroll: true });
     $('#email').focus();
   } else if ('fillDemo' in data) {
     booking.passengers.forEach((person, index) => Object.assign(savedDraft(person), examplePassenger(index)));
@@ -1343,35 +1193,22 @@ document.addEventListener('click', event => {
     else showStep('passenger', true);
   }
   else if ('renewSeat' in data) showStep('seat', true);
+  else if ('editGroup' in data) sheet.close(() => showStep('passenger', true));
+  else if ('refusePrice' in data) showStep('');
+  else if ('salesAlternatives' in data) {
+    booking.scenario = 'available';
+    booking.status = '';
+    applyScenario('available');
+    showStep('');
+  }
   else if ('acceptPrice' in data) {
     booking.acceptedPrice = true;
     storeBooking();
     renderStep('review', { keepScroll: true });
     $('[data-pay]').focus();
   } else if ('pay' in data) beginPayment();
-  else if ('checkStatus' in data) {
-    booking.status = booking.status === 'pending' ? 'issuing' : 'issued';
-    if (booking.status === 'issued') enableDemoProfile();
-    storeBooking();
-    renderStep('order', { keepScroll: true });
-    $('.order-status h2').setAttribute('tabindex', '-1');
-    $('.order-status h2').focus({ preventScroll: true });
-  } else if ('retryPayment' in data) {
-    booking.retried = true;
-    booking.status = '';
-    storeBooking();
-    showStep(booking.reserveUntil > Date.now() && hasPassengerDraft() ? 'review' : 'seat', true);
-  } else if ('ticket' in data) {
-    const ticket = chosenTrip();
-    const title = booking.passengers.length === 1 ? 'Демонстрационный билет' : 'Демонстрационные билеты';
-    sheet.open(title, '<p>Заказ ' + escapeHTML(booking.orderId) + ' · ' + peopleLabel(booking.passengers.length) + '</p><p>' + seatSummary(ticket) + '</p>' +
-      tripDetails(ticket, { includeCarrier: true, refundTotal: null }), '', 'document-sheet');
-  } else if ('bookingRefund' in data) {
+  else if ('bookingRefund' in data) {
     sheet.open('Условия возврата', tripRefundDetails(chosenTrip(), null), '', 'document-sheet');
-  } else if ('checkRefund' in data) {
-    booking.returnStatus = 'complete';
-    storeBooking();
-    renderStep('order', { keepScroll: true });
   }
 });
 
@@ -1382,10 +1219,29 @@ $('[data-available-only]')?.addEventListener('change', event => {
 $('#demo-scenario')?.addEventListener('change', event => applyScenario(event.target.value));
 if (history.state?.sheet) history.replaceState({ ...history.state, sheet: false }, '');
 restoreFromURL({ initialLoad: true });
-renderProfile();
-const refundForm = $('#refund-form');
-if (refundForm) initRefundForm(refundForm);
+const experienceHost = $('#experience');
+if (experienceHost) {
+  const previous = readStoredBooking();
+  if (previous?.orderId && !previous.journeyId && validDate(previous.date)) {
+    const previousRoute = routesByPath[previous.path];
+    const previousTrip = previousRoute && tripsFor(previousRoute, previous.date, 'available').find(trip => trip.id === previous.tripId);
+    if (previousTrip) {
+      const restored = importLegacyOrder({ trip: { ...previousTrip, refundPolicy: previous.refundPolicy ?? previousTrip.refundPolicy }, booking: previous });
+      previous.journeyId = restored.id;
+      try { sessionStorage.setItem(storageKey, JSON.stringify(previous)); } catch { /* The restored order remains available in this session. */ }
+    }
+  }
+  import('./experience.js').then(({ initExperience }) => initExperience({ host: experienceHost, sheet, openDocument }))
+    .catch(() => {
+      experienceHost.innerHTML = '<h1>Не удалось открыть заказ</h1><p>Обновите страницу, чтобы повторить загрузку. Тестовые заказы сохранены.</p><a class="text-link" href="' + sitePath('/obrashchenie/') + '">Обратиться в поддержку</a>';
+      experienceHost.removeAttribute('aria-busy');
+    });
+}
 window.addEventListener('pageshow', event => {
+  if (event.persisted && booking?.journeyId && step) {
+    location.replace(sitePath('/zakaz/') + '?order=' + encodeURIComponent(booking.journeyId));
+    return;
+  }
   if (!event.persisted || step !== 'order' || !booking?.orderId) return;
   const stored = readStoredBooking();
   if (stored?.orderId === booking.orderId && stored.returnStatus && stored.returnStatus !== booking.returnStatus) {

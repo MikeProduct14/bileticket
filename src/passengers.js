@@ -24,7 +24,7 @@ const fieldLabels = {
 
 export const emptyDraft = () => ({ passengers: {} });
 export const fieldId = (key, passenger) => passenger && passenger.id !== 1 ? key + '-' + passenger.id : key;
-export const totalFor = (booking, price = booking.price) => price * booking.passengers.length;
+export const totalFor = (booking, price = booking.price) => Math.round(price * 100) * booking.passengers.length / 100;
 export const peopleLabel = count => count === 1 ? '1 пассажир' : count < 5 ? count + ' пассажира' : count + ' пассажиров';
 
 export function seatChoices(trip, booking, passenger) {
